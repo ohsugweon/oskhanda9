@@ -1,0 +1,1 @@
+PC layout: left sidebar, wide content, ivory #F8F5ED background, white body, deep green #073B36, gold #C5A46D. Images are cropped design mockups, not functional widgets. Configure category and consultation links separately. Verify actual Naver size limits before upload. Background preview is decorative; solid ivory is recommended for full page.
