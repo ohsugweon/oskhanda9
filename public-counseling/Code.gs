@@ -18,7 +18,7 @@ function pcConfig(){
   const notice=p.getProperty('PC_NOTICE')||'';
   return {enabled:p.getProperty('PC_ENABLED')==='YES'&&/^https:\/\/[^\s]+$/.test(url)&&!!version&&!!contact&&!!notice&&!!p.getProperty('PC_DB_ID'),
     policyUrl:/^https:\/\/[^\s]+$/.test(url)?url:'',version:version,contact:contact,notice:notice,
-    ai:p.getProperty('PC_AI_ENABLED')==='YES',categories:PC.categories.slice()};
+    ai:p.getProperty('PC_AI_ENABLED')==='YES'&&!!p.getProperty('PC_AI_KEY')&&!!p.getProperty('PC_AI_MODEL')&&!!p.getProperty('PC_AI_NOTICE'),aiNotice:p.getProperty('PC_AI_NOTICE')||'',categories:PC.categories.slice()};
 }
 function pcRequireOpen_(){const c=pcConfig();if(!c.enabled)throw Error('현재 상담 접수가 준비 중입니다.');return c;}
 function pcLock_(fn){const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw Error('처리가 지연되었습니다. 다시 시도해 주세요.');try{return fn();}finally{lock.releaseLock();}}
@@ -71,7 +71,7 @@ function pcValidate_(x,config){
   const title=pcStr_(x.title,3,100),body=pcStr_(x.body,20,4000);
   if(PC.pii.test(title+'\n'+body))throw Error('연락처·주소·주민번호 등 식별정보를 제거해 주세요.');
   return {title:title,body:body,category:pcCategory_(x.category),version:config.version,consentAt:new Date().toISOString(),
-    aiConsent:config.ai&&x.aiConsent===true,group:'',parent:''};
+    adultConfirmed:true,publicConsent:true,privacyConsent:true,sensitiveConsent:true,aiConsent:config.ai&&x.aiConsent===true,group:'',parent:''};
 }
 function pcSubmit(x){
   const c=pcRequireOpen_(),d=pcValidate_(x,c);
@@ -86,12 +86,12 @@ function pcFollowup(id,code,x){
     pcDaily_();d.group=r.data.group;d.parent=r.id;return pcAppend_(d,r.hash);});
 }
 function pcList(query,category,page){
-  if(!pcProps_().getProperty('PC_DB_ID'))return {items:[],total:0};
+  if(!pcProps_().getProperty('PC_DB_ID')||pcProps_().getProperty('PC_PUBLIC_PAUSE')==='YES')return {items:[],total:0};
   query=typeof query==='string'?query.trim().slice(0,100).toLowerCase():'';
   category=PC.categories.includes(category)?category:'';
   page=Math.max(0,Math.min(1000,Number.isInteger(page)?page:0));
   return pcLock_(()=>{const items=pcRows_(pcTab_(PC.publicTab),2).map(r=>JSON.parse(r[1]))
-    .filter(r=>(!category||r.category===category)&&(!query||(r.title+' '+r.question+' '+r.answer).toLowerCase().includes(query)))
+    .filter(r=>(!category||r.category===category)&&(!query||(r.id+' '+r.title+' '+r.question+' '+r.answer).toLowerCase().includes(query)))
     .sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
     return {items:items.slice(page*10,page*10+10).map(r=>({id:r.id,category:r.category,title:r.title,question:r.question,answer:r.answer,publishedAt:r.publishedAt,aiAssisted:r.aiAssisted===true})),total:items.length};});
 }
@@ -101,7 +101,8 @@ function pcDeletePublic_(ids){
 }
 function pcEraseGroup_(r){
   const rows=pcRows_(r.sheet,6),matched=rows.map((z,i)=>({z:z,row:i+2})).filter(x=>JSON.parse(x.z[5]).group===r.data.group);
-  pcDeletePublic_(matched.map(x=>x.z[0]));SpreadsheetApp.flush();
-  for(let i=matched.length-1;i>=0;i--)r.sheet.deleteRow(matched[i].row);
+  const ids=matched.map(x=>x.z[0]);pcDeletePublic_(ids);SpreadsheetApp.flush();
+  const review=pcTab_('PC_REVIEW'),drafts=pcRows_(review,7);for(let i=drafts.length-1;i>=0;i--)if(ids.includes(drafts[i][0]))review.deleteRow(i+2);
+  for(let i=matched.length-1;i>=0;i--)r.sheet.deleteRow(matched[i].row);SpreadsheetApp.flush();
 }
 function pcWithdraw(id,code){return pcLock_(()=>{const r=pcAuth_(id,code);pcEraseGroup_(r);return {ok:true};});}
