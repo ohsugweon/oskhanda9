@@ -85,8 +85,9 @@ function pcPublish_(){
     if(v.aiAssisted&&!r.data.aiConsent)throw Error('AI 이용 동의가 없습니다.');
     const publicRecord={id:r.id,category:r.data.category,title:v.title,question:v.question,answer:answer,publishedAt:new Date().toISOString(),aiAssisted:v.aiAssisted};
     // Delete old projection before replacing. Public list never reads private raw JSON.
-    pcDeletePublic_([r.id]);pcSave_(r,'PUBLISHED',r.data);
-    pcTab_(PC.publicTab).appendRow([r.id,JSON.stringify(publicRecord)]);SpreadsheetApp.flush();
+    pcDeletePublic_([r.id]);
+    try{pcTab_(PC.publicTab).appendRow([r.id,JSON.stringify(publicRecord)]);SpreadsheetApp.flush();pcSave_(r,'PUBLISHED',r.data);SpreadsheetApp.flush();}
+    catch(e){pcDeletePublic_([r.id]);SpreadsheetApp.flush();throw Error('게시 저장에 실패했습니다. 공개본을 제거했습니다. 검토 행에서 재시도하세요.');}
     sel.sheet.deleteRow(sel.row);
   });
   ui.alert('공개 승인 완료. 공개 게시판에서 확인하세요.');
