@@ -26,11 +26,12 @@ function runTests(source,admin,html){
   test('서버와 관리자 JS 구문',()=>{api=new Function(...Object.keys(mocks),source+'\n'+admin+'\nreturn {pcConfig,pcChallenge,pcSubmit,pcList,pcStatus,pcFollowup,pcWithdraw,pcPrepare_,pcPublish_,pcDraft_,pcSweep_,pcSafeText_};')(...Object.values(mocks));});
   test('브라우저 JS 구문',()=>{const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];new Function(js);});
   if(!api)return results;
-  const setup=()=>{props.set('PC_DB_ID','mock-db');props.set('PC_PRIVACY_URL','https://example.invalid/privacy');props.set('PC_POLICY_VERSION','test-v1');props.set('PC_CONTACT','테스트 문의');props.set('PC_NOTICE','테스트 안내');props.set('PC_ENABLED','YES');};
-  const payload=(changes={})=>{const c=api.pcChallenge(),parts=c.question.match(/\d+/g).map(Number);return Object.assign({category:'정서와 마음',title:'고민을 나눕니다',body:'요즘 일상에서 마음이 복잡하고 새로운 생활 습관을 찾고 싶습니다.',adult:true,publicConsent:true,privacyConsent:true,sensitiveConsent:true,version:'test-v1',challenge:c.token,challengeAnswer:String(parts[0]+parts[1]),website:''},changes);};
+  const setup=()=>{props.set('PC_DB_ID','mock-db');props.set('PC_PRIVACY_URL','https://example.invalid/privacy');props.set('PC_POLICY_VERSION','test-v1');props.set('PC_CONTACT','테스트 문의');props.set('PC_NOTICE','테스트 안내');props.set('PC_TRANSFER_BASIS','CONSENT');props.set('PC_TRANSFER_NOTICE','테스트 이전 고지');props.set('PC_ENABLED','YES');};
+  const payload=(changes={})=>{const c=api.pcChallenge(),parts=c.question.match(/\d+/g).map(Number);return Object.assign({category:'정서와 마음',title:'고민을 나눕니다',body:'요즘 일상에서 마음이 복잡하고 새로운 생활 습관을 찾고 싶습니다.',adult:true,publicConsent:true,privacyConsent:true,sensitiveConsent:true,transferConsent:true,version:'test-v1',challenge:c.token,challengeAnswer:String(parts[0]+parts[1]),website:''},changes);};
   let first,second,hold;
   test('미설정 상태 접수 차단',()=>{assert(!api.pcConfig().enabled);deny(()=>api.pcChallenge());});
   test('개인정보 안내 설정 후 접수 활성화',()=>{setup();assert(api.pcConfig().enabled&&!api.pcConfig().ai);});
+  test('별도 국외 이전 동의 누락 및 미확인 정책 차단',()=>{deny(()=>api.pcSubmit(payload({transferConsent:false})));props.delete('PC_TRANSFER_BASIS');assert(!api.pcConfig().enabled);props.set('PC_TRANSFER_BASIS','CONSENT');});
   test('민감정보/공개 동의 누락 거절',()=>{deny(()=>api.pcSubmit(payload({sensitiveConsent:false})));deny(()=>api.pcSubmit(payload({publicConsent:false})));});
   test('미성년자 및 이전 정책 버전 거절',()=>{deny(()=>api.pcSubmit(payload({adult:false})));deny(()=>api.pcSubmit(payload({version:'old'})));});
   test('이메일·전화 등 식별정보 입력 거절',()=>{deny(()=>api.pcSubmit(payload({body:'이메일 test@example.com 으로 연락해 주세요. 고민이 많습니다.'})));});
