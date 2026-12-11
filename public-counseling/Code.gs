@@ -16,8 +16,9 @@ function pcConfig(){
   const version=p.getProperty('PC_POLICY_VERSION')||'';
   const contact=p.getProperty('PC_CONTACT')||'';
   const notice=p.getProperty('PC_NOTICE')||'';
-  return {enabled:p.getProperty('PC_ENABLED')==='YES'&&/^https:\/\/[^\s]+$/.test(url)&&!!version&&!!contact&&!!notice&&!!p.getProperty('PC_DB_ID'),
-    policyUrl:/^https:\/\/[^\s]+$/.test(url)?url:'',version:version,contact:contact,notice:notice,
+  const transferBasis=p.getProperty('PC_TRANSFER_BASIS')||'',transferNotice=p.getProperty('PC_TRANSFER_NOTICE')||'';
+  return {enabled:p.getProperty('PC_ENABLED')==='YES'&&/^https:\/\/[^\s]+$/.test(url)&&!!version&&!!contact&&!!notice&&['CONSENT','OTHER_VERIFIED'].includes(transferBasis)&&!!transferNotice&&!!p.getProperty('PC_DB_ID'),
+    policyUrl:/^https:\/\/[^\s]+$/.test(url)?url:'',version:version,contact:contact,notice:notice,transferRequired:transferBasis==='CONSENT',transferNotice:transferNotice,
     ai:p.getProperty('PC_AI_ENABLED')==='YES'&&!!p.getProperty('PC_AI_KEY')&&!!p.getProperty('PC_AI_MODEL')&&!!p.getProperty('PC_AI_NOTICE'),aiNotice:p.getProperty('PC_AI_NOTICE')||'',categories:PC.categories.slice()};
 }
 function pcRequireOpen_(){const c=pcConfig();if(!c.enabled)throw Error('현재 상담 접수가 준비 중입니다.');return c;}
@@ -67,11 +68,11 @@ function pcAppend_(data,hash){
   return {id:id,state:state};
 }
 function pcValidate_(x,config){
-  if(!x||x.adult!==true||x.publicConsent!==true||x.privacyConsent!==true||x.sensitiveConsent!==true||x.version!==config.version)throw Error('성인 여부 및 필수 동의를 확인해 주세요.');
+  if(!x||x.adult!==true||x.publicConsent!==true||x.privacyConsent!==true||x.sensitiveConsent!==true||(config.transferRequired&&x.transferConsent!==true)||x.version!==config.version)throw Error('성인 여부 및 필수 동의를 확인해 주세요.');
   const title=pcStr_(x.title,3,100),body=pcStr_(x.body,20,4000);
   if(PC.pii.test(title+'\n'+body))throw Error('연락처·주소·주민번호 등 식별정보를 제거해 주세요.');
   return {title:title,body:body,category:pcCategory_(x.category),version:config.version,consentAt:new Date().toISOString(),
-    adultConfirmed:true,publicConsent:true,privacyConsent:true,sensitiveConsent:true,aiConsent:config.ai&&x.aiConsent===true,group:'',parent:''};
+    adultConfirmed:true,publicConsent:true,privacyConsent:true,sensitiveConsent:true,transferConsent:config.transferRequired&&x.transferConsent===true,aiConsent:config.ai&&x.aiConsent===true,group:'',parent:''};
 }
 function pcSubmit(x){
   const c=pcRequireOpen_(),d=pcValidate_(x,c);
